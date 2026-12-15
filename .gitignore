@@ -6,3 +6,12 @@ dist/
 build/
 .venv/
 .idea/
+
+# Official GRID Hackathon data (never commit proprietary feeds or extracts)
+*.zst
+*.jsonl
+stl-hackathon-2026-grid-starter/
+meta/
+series.csv
+derived/
+data/grid/
