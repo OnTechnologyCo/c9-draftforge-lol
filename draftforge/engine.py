@@ -360,3 +360,125 @@ class DraftForgeEngine:
                 break
 
         return insights
+
+    def analyze_fearless_pinch(
+        self,
+        team_name: str,
+        fearless_locked: Sequence[str] = (),
+        current_bans: Sequence[str] = (),
+    ) -> Dict[str, Any]:
+        """Compute per-role champion-pool pinch severity under active Fearless locks and bans."""
+        t_matches = self.team_matches(team_name)
+        if not t_matches:
+            raise ValueError(f"No match records found for team '{team_name}'.")
+
+        removed = {c.strip().lower() for c in list(fearless_locked) + list(current_bans) if c and c.strip()}
+        role_counts: Dict[str, Counter[str]] = {r: Counter() for r in ("TOP", "JGL", "MID", "BOT", "SUP")}
+        role_wins: Dict[str, Counter[str]] = {r: Counter() for r in ("TOP", "JGL", "MID", "BOT", "SUP")}
+
+        for m in t_matches:
+            for role, champ in m.picks.items():
+                if role in role_counts:
+                    role_counts[role][champ] += 1
+                    if m.won:
+                        role_wins[role][champ] += 1
+
+        roles_report: Dict[str, Dict[str, Any]] = {}
+        pinch_candidates: List[Tuple[int, float, str, str]] = []
+
+        for role in ("TOP", "JGL", "MID", "BOT", "SUP"):
+            counts = role_counts[role]
+            locked_hits: List[str] = []
+            remaining: List[Dict[str, Any]] = []
+            for champ, cnt in counts.most_common():
+                wr = round(100.0 * role_wins[role][champ] / cnt, 1)
+                if champ.lower() in removed:
+                    locked_hits.append(champ)
+                else:
+                    remaining.append({"champion": champ, "games": cnt, "win_rate_pct": wr})
+
+            remaining.sort(key=lambda x: (-x["games"], -x["win_rate_pct"], x["champion"]))
+            rem_count = len(remaining)
+            if rem_count <= 1:
+                severity = "CRITICAL"
+            elif rem_count == 2:
+                severity = "ELEVATED"
+            else:
+                severity = "STABLE"
+
+            target_ban = remaining[0]["champion"] if remaining and severity in ("CRITICAL", "ELEVATED") else None
+            if remaining:
+                sev_rank = 0 if severity == "CRITICAL" else (1 if severity == "ELEVATED" else 2)
+                pinch_candidates.append((sev_rank, -remaining[0]["win_rate_pct"], role, remaining[0]["champion"]))
+
+            roles_report[role] = {
+                "total_comfort_picks": len(counts),
+                "locked_or_banned": locked_hits,
+                "remaining_comfort_count": rem_count,
+                "remaining_comfort": remaining,
+                "pinch_severity": severity,
+                "target_ban_priority": target_ban,
+            }
+
+        pinch_candidates.sort()
+        most_pinched_role = pinch_candidates[0][2] if pinch_candidates else "JGL"
+        recommended_pinch_bans = [
+            {"role": role, "champion": champ, "severity": roles_report[role]["pinch_severity"]}
+            for _, _, role, champ in pinch_candidates[:3]
+        ]
+
+        return {
+            "team": t_matches[0].team,
+            "fearless_locked_count": len(set(c.strip() for c in fearless_locked if c and c.strip())),
+            "current_bans_count": len(set(c.strip() for c in current_bans if c and c.strip())),
+            "most_pinched_role": most_pinched_role,
+            "recommended_pinch_bans": recommended_pinch_bans,
+            "roles": roles_report,
+        }
+
+    def render_coach_brief_markdown(
+        self,
+        team_name: str,
+        fearless_locked: Sequence[str] = (),
+        current_bans: Sequence[str] = (),
+    ) -> str:
+        """Render a coach-ready Markdown scouting & Fearless pinch brief."""
+        report = self.opponent_scouting_report(team_name)
+        insights = self.generate_how_to_win_insights(team_name)
+        pinch = self.analyze_fearless_pinch(team_name, fearless_locked=fearless_locked, current_bans=current_bans)
+        mp = report["macro_profile"]
+
+        lines = [
+            f"# C9 DraftForge — Pre-Match Coach Brief vs {report['team']}",
+            "",
+            f"- **Games Analyzed:** {report['games_analyzed']} | **Overall WR:** {report['overall_win_rate_pct']}%",
+            f"- **Game 1 WR:** {report['game1_win_rate_pct']}% | **Game 2+ Fearless WR:** {report['fearless_game2_plus_win_rate_pct']}% (**Drop-off:** -{report['fearless_dropoff_pct']}%)",
+            f"- **Primary Macro Script:** `{mp['primary_clear_path']}` ({mp['clear_path_share_pct']}%) -> `{mp['primary_objective']}` ({mp['objective_share_pct']}%) | **Avg GD@15:** {mp['avg_gd15']:+.1f} | **VSPM:** {mp['avg_vision_per_min']}",
+            "",
+            "## Top Signature Picks",
+            "| Champion | Games | Pick Rate | Win Rate |",
+            "|---|---:|---:|---:|",
+        ]
+        for p in report["top_picks"][:5]:
+            lines.append(f"| {p['champion']} | {p['games']} | {p['pick_rate_pct']}% | {p['win_rate_pct']}% |")
+
+        lines.extend(["", "## How to Win — Counter Plan"])
+        for idx, ins in enumerate(insights, 1):
+            lines.append(f"{idx}. **[{ins.category}] {ins.headline}** (+{ins.estimated_wr_swing}% est. WR swing)")
+            lines.append(f"   - Evidence: {ins.evidence}")
+            lines.append(f"   - Action: {ins.recommended_action}")
+
+        lines.extend(
+            [
+                "",
+                f"## Fearless Role Pinch Analysis (Most Pinched: `{pinch['most_pinched_role']}`)",
+                "| Role | Severity | Remaining Comfort Pool | Target Ban |",
+                "|---|---|---|---|",
+            ]
+        )
+        for role, info in pinch["roles"].items():
+            rem_names = ", ".join(x["champion"] for x in info["remaining_comfort"][:4]) or "Exhausted"
+            tban = info["target_ban_priority"] or "—"
+            lines.append(f"| {role} | **{info['pinch_severity']}** | {rem_names} ({info['remaining_comfort_count']}) | {tban} |")
+
+        return "\n".join(lines) + "\n"

@@ -217,6 +217,7 @@
       </label>
       <button class="primary" id="autoStepBtn">Apply Top AI Rec</button>
       <button class="warn" id="nextGameBtn">Commit Game &rarr; Next Fearless Game</button>
+      <button id="exportBriefBtn">Export Brief (.md)</button>
       <button id="resetBtn">Reset Series</button>
     </div>
   </header>
@@ -914,6 +915,57 @@
       } catch (err) {
         alert("Invalid GRID JSON/.jsonl: " + err.message);
       }
+    });
+
+    document.getElementById("exportBriefBtn").addEventListener("click", async () => {
+      const opp = state.red_team;
+      const locked = Array.from(fearlessLockedSet()).sort();
+      let md = "";
+      if (backendAvailable) {
+        try {
+          const q = encodeURIComponent(locked.join(","));
+          const res = await fetch(`/api/scouting/${encodeURIComponent(opp)}/brief?fearless_locked=${q}&format=markdown`);
+          if (res.ok) md = await res.text();
+        } catch (_) {}
+      }
+      if (!md) {
+        const sc = computeScoutingLocal(opp);
+        const rpt = sc.report;
+        const ev = evaluateDraftLocal();
+        const recs = recommendLocal(5);
+        const lines = [
+          `# C9 DraftForge — Pre-Match Coach Brief vs ${rpt.team}`,
+          ``,
+          `- **Series State:** Game ${state.current_game} (Bo${state.best_of}) | **Live Win-Rate:** ${state.blue_team} ${ev.blue_win_rate_pct}% vs ${opp} ${ev.red_win_rate_pct}%`,
+          `- **Games Analyzed:** ${rpt.games_analyzed} | **Overall WR:** ${rpt.overall_win_rate_pct}% | **Game 1 WR:** ${rpt.game1_win_rate_pct}% vs **Game 2+ Fearless WR:** ${rpt.fearless_game2_plus_win_rate_pct}%`,
+          `- **Primary Macro Script:** \`${rpt.macro_profile.primary_clear_path}\` -> \`${rpt.macro_profile.primary_objective}\` | **Avg GD@15:** ${rpt.macro_profile.avg_gd15 >= 0 ? "+" : ""}${rpt.macro_profile.avg_gd15}`,
+          `- **Fearless-Locked (${locked.length}):** ${locked.length ? locked.join(", ") : "None"}`,
+          ``,
+          `## How to Win — Counter Plan`,
+          ...sc.how_to_win.map((ins, i) => `${i + 1}. **[${ins.category}] ${ins.headline}** (+${ins.estimated_wr_swing}% est. WR swing)\n   - Action: ${ins.recommended_action}`),
+          ``,
+          `## Top Next-Action AI Recommendations`,
+          ...recs.map((r, i) => `${i + 1}. **${r.champion}** (${r.action_type}, ${r.expected_wr_delta >= 0 ? "+" : ""}${r.expected_wr_delta}% WR delta) — ${r.rationale}`),
+          ``
+        ];
+        md = lines.join("\n");
+      }
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `c9-draftforge-brief-${opp.toLowerCase().replace(/\s+/g, "-")}-g${state.current_game}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(md); } catch (_) {}
+      }
+      const btn = document.getElementById("exportBriefBtn");
+      const prev = btn.textContent;
+      btn.textContent = "Brief Exported!";
+      setTimeout(() => { btn.textContent = prev; }, 1800);
     });
 
     (async function init() {

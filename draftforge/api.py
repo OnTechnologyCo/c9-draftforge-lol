@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .engine import DraftForgeEngine
@@ -17,9 +17,11 @@ from .sample_data import CHAMPION_POOL, COUNTER_EDGES, SYNERGY_PAIRS, get_sample
 
 DOCS_INDEX = Path(__file__).resolve().parent.parent / "docs" / "index.html"
 
+APP_VERSION = "0.5.0"
+
 app = FastAPI(
     title="C9 DraftForge API",
-    version="0.4.0",
+    version=APP_VERSION,
     description="League of Legends Macro Scouting & Bo3/Bo5 Fearless Draft Intelligence Engine for Cloud9 x JetBrains Hackathon.",
 )
 
@@ -60,6 +62,12 @@ class GridUploadPayload(BaseModel):
 class GridJsonlPayload(BaseModel):
     jsonl: str
     series_id: str = "inline"
+
+
+class PinchAnalysisPayload(BaseModel):
+    team_name: str = "Team Liquid"
+    fearless_locked: List[str] = Field(default_factory=list)
+    current_bans: List[str] = Field(default_factory=list)
 
 
 def _to_state(payload: DraftStatePayload) -> FearlessSeriesState:
@@ -109,7 +117,7 @@ def health() -> Dict[str, Any]:
     return {
         "status": "ok",
         "service": "c9-draftforge",
-        "version": "0.3.0",
+        "version": APP_VERSION,
         "matches_loaded": len(_engine.matches),
         "teams_available": teams,
         "champions_count": len(CHAMPION_POOL),
@@ -234,3 +242,39 @@ def parse_grid_jsonl_endpoint(payload: GridJsonlPayload) -> Dict[str, Any]:
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=f"Invalid GRID JSONL payload: {exc}") from exc
     return asdict(summary)
+
+
+@app.post("/api/series/pinch-analysis")
+def series_pinch_analysis(payload: PinchAnalysisPayload) -> Dict[str, Any]:
+    """Analyze opponent per-role champion-pool pinch under active Fearless locks and bans."""
+    try:
+        return _engine.analyze_fearless_pinch(
+            payload.team_name,
+            fearless_locked=payload.fearless_locked,
+            current_bans=payload.current_bans,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/scouting/{team_name}/brief")
+def scouting_brief(
+    team_name: str,
+    fearless_locked: str = "",
+    format: Literal["json", "markdown"] = "json",
+) -> Any:
+    """Export a pre-match Coach Scouting & Fearless Pinch Brief as JSON or raw Markdown."""
+    locked_list = [c.strip() for c in fearless_locked.split(",") if c.strip()]
+    try:
+        md = _engine.render_coach_brief_markdown(team_name, fearless_locked=locked_list)
+        pinch = _engine.analyze_fearless_pinch(team_name, fearless_locked=locked_list)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if format == "markdown":
+        return PlainTextResponse(content=md, media_type="text/markdown; charset=utf-8")
+    return {
+        "team": pinch["team"],
+        "most_pinched_role": pinch["most_pinched_role"],
+        "recommended_pinch_bans": pinch["recommended_pinch_bans"],
+        "markdown": md,
+    }
