@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .engine import DraftForgeEngine
+from .grid_stream import parse_grid_jsonl_text
 from .models import FearlessSeriesState, MacroTelemetry, MatchRecord, STANDARD_DRAFT_SEQUENCE
 from .sample_data import CHAMPION_POOL, COUNTER_EDGES, SYNERGY_PAIRS, get_sample_matches
 
@@ -18,7 +19,7 @@ DOCS_INDEX = Path(__file__).resolve().parent.parent / "docs" / "index.html"
 
 app = FastAPI(
     title="C9 DraftForge API",
-    version="0.2.0",
+    version="0.3.0",
     description="League of Legends Macro Scouting & Bo3/Bo5 Fearless Draft Intelligence Engine for Cloud9 x JetBrains Hackathon.",
 )
 
@@ -54,6 +55,11 @@ class DraftStepPayload(DraftStatePayload):
 class GridUploadPayload(BaseModel):
     matches: List[Dict[str, Any]]
     replace: bool = False
+
+
+class GridJsonlPayload(BaseModel):
+    jsonl: str
+    series_id: str = "inline"
 
 
 def _to_state(payload: DraftStatePayload) -> FearlessSeriesState:
@@ -103,7 +109,7 @@ def health() -> Dict[str, Any]:
     return {
         "status": "ok",
         "service": "c9-draftforge",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "matches_loaded": len(_engine.matches),
         "teams_available": teams,
         "champions_count": len(CHAMPION_POOL),
@@ -216,3 +222,15 @@ def upload_grid_matches(payload: GridUploadPayload) -> Dict[str, Any]:
         "total_matches": len(_engine.matches),
         "teams_available": sorted({m.team for m in _engine.matches}),
     }
+
+
+@app.post("/api/grid/jsonl")
+def parse_grid_jsonl_endpoint(payload: GridJsonlPayload) -> Dict[str, Any]:
+    """Parse official Cloud9 x GRID LoL JSONL event envelopes into Fearless locks and objectives."""
+    if not payload.jsonl.strip():
+        raise HTTPException(status_code=400, detail="GRID JSONL payload is empty.")
+    try:
+        summary = parse_grid_jsonl_text(payload.jsonl, series_id=payload.series_id)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid GRID JSONL payload: {exc}") from exc
+    return asdict(summary)

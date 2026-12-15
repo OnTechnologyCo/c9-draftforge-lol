@@ -73,3 +73,24 @@ def test_coach_room_html_served():
     r = client.get("/")
     assert r.status_code == 200
     assert "C9 DraftForge" in r.text
+
+
+def test_grid_jsonl_stream_endpoint():
+    sample_jsonl = "\n".join(
+        [
+            '{"seriesId":"999001","sequenceNumber":1,"events":[{"type":"team-banned-character","actor":{"state":{"name":"Cloud9"}},"target":{"state":{"name":"Skarner"}}},{"type":"team-picked-character","actor":{"state":{"name":"Cloud9"}},"target":{"state":{"name":"Sejuani"}}}]}',
+            '{"seriesId":"999001","sequenceNumber":2,"events":[{"type":"team-killed-voidgrub","actor":{"state":{"name":"Cloud9"}},"target":{"state":{"name":"voidgrub"}}},{"type":"team-won-game","actor":{"state":{"name":"Cloud9"}},"includesFullState":true,"seriesState":{"valid":true,"games":[{"id":"g1"}]}}]}',
+        ]
+    )
+    r = client.post("/api/grid/jsonl", json={"jsonl": sample_jsonl})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["series_id"] == "999001"
+    assert body["valid"] is True
+    assert body["games_seen"] == 1
+    assert "Sejuani" in body["fearless_locked_champions"]
+    assert body["team_bans"]["Cloud9"] == ["Skarner"]
+    assert body["team_objectives"]["Cloud9"]["voidgrub"] == 1
+
+    r_bad = client.post("/api/grid/jsonl", json={"jsonl": "{not valid json"})
+    assert r_bad.status_code == 400

@@ -17,7 +17,7 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Set, TextIO
+from typing import Dict, Iterable, Iterator, List, Optional, Set, TextIO
 
 
 DEFAULT_STL_DATA_DIR = "../stl-hackathon-2026-grid-starter"
@@ -87,14 +87,13 @@ def _extract_name(obj: Optional[dict]) -> Optional[str]:
     return None
 
 
-def parse_grid_series_stream(path: Path | str) -> GridSeriesSummary:
-    """Stream a GRID LoL `.jsonl` or `.jsonl.zst` series file and extract draft + macro summary."""
-    file_path = Path(path)
-    summary = GridSeriesSummary(series_id=file_path.stem)
+def parse_grid_envelopes(envelopes: Iterable[dict], series_id: str = "inline") -> GridSeriesSummary:
+    """Aggregate draft, Fearless lock, and objective telemetry from GRID envelope dicts."""
+    summary = GridSeriesSummary(series_id=series_id)
     locked_set: Set[str] = set()
     seen_games: Set[str] = set()
 
-    for envelope in iter_grid_envelopes(file_path):
+    for envelope in envelopes:
         if envelope.get("seriesId"):
             summary.series_id = str(envelope["seriesId"])
         if envelope.get("sequenceNumber") == 1:
@@ -138,3 +137,15 @@ def parse_grid_series_stream(path: Path | str) -> GridSeriesSummary:
 
     summary.games_seen = len(seen_games)
     return summary
+
+
+def parse_grid_jsonl_text(jsonl_text: str, series_id: str = "inline") -> GridSeriesSummary:
+    """Parse raw newline-delimited GRID JSONL text into a GridSeriesSummary."""
+    envelopes = [json.loads(line) for line in jsonl_text.splitlines() if line.strip()]
+    return parse_grid_envelopes(envelopes, series_id=series_id)
+
+
+def parse_grid_series_stream(path: Path | str) -> GridSeriesSummary:
+    """Stream a GRID LoL `.jsonl` or `.jsonl.zst` series file and extract draft + macro summary."""
+    file_path = Path(path)
+    return parse_grid_envelopes(iter_grid_envelopes(file_path), series_id=file_path.stem)

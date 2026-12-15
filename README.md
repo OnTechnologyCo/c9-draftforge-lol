@@ -4,13 +4,16 @@ Built for the **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 2
 
 - **Live Coach Draft Room Demo (Zero-Install):** https://ontechnologyco.github.io/c9-draftforge-lol/
 - **Public Repository:** https://github.com/OnTechnologyCo/c9-draftforge-lol
+- **License:** MIT (`LICENSE`)
+
+![C9 DraftForge Coach Draft Room](docs/preview.png)
 
 ## Problem & Coaching Value
 In modern **Bo3 / Bo5 Fearless Draft**, champions picked in earlier games are permanently locked out for the remainder of the series. Traditional draft tools evaluate single-game drafts in isolation and miss the biggest competitive edge: **champion-pool pinch points in Games 2–5** and **repeatable early-game macro scripts** (jungle clear pathing -> 6:00 Voidgrubs / Dragon priority).
 
 **C9 DraftForge** gives Cloud9 coaching staff a unified, real-time decision engine:
 1. **Bo3/Bo5 Fearless Series State Machine (`draftforge/models.py`)**: Enforces the full 20-step tournament pick/ban order (`BB1..R5`) and automatically locks prior-game champions across Games 1–5.
-2. **GRID-Compatible Telemetry & Scouting (`draftforge/engine.py`)**: Ingests GRID-format match JSON (`from_grid_json` / `POST /api/grid/upload`), detects **Game 1 vs Game 2+ Fearless win-rate drop-off**, aggregates jungle clear paths, objective shares, and GD@15, and generates data-backed **"How to Win"** counter-strategy briefs.
+2. **Official GRID `.jsonl` / `.jsonl.zst` Streaming & Telemetry (`draftforge/grid_stream.py`, `draftforge/engine.py`)**: Streams official Cloud9 x GRID LoL series feeds (`lol/events_{seriesId}_grid.jsonl.zst`) via `STL_DATA_DIR` without bundling proprietary data, extracts Fearless locked champions, team picks/bans/wins/objectives, and `includesFullState` validity flags, detects **Game 1 vs Game 2+ Fearless win-rate drop-off**, and generates data-backed **"How to Win"** counter-strategy briefs.
 3. **Live Win-Rate Impact & Next-Action AI (`draftforge/api.py`)**: Evaluates real-time Blue vs Red win probability from patch baselines, champion synergies, direct counter edges, AD/AP/engage composition balance, and opponent comfort—ranking the Top-K next bans or picks with expected win-rate delta.
 4. **Interactive Coach Draft Room (`docs/index.html`)**: Dual-mode UI that runs against the live FastAPI backend locally (`uvicorn draftforge.api:app`) and works standalone on GitHub Pages for 1-click judge testing.
 
@@ -40,3 +43,14 @@ python -m draftforge.cli --opponent "Team Liquid"
 - `POST /api/draft/evaluate` — Live Blue/Red win-rate projection, factor breakdown, and Top-K next recommendations.
 - `POST /api/draft/step` — Apply a pick/ban or advance to the next Fearless game with strict lock validation.
 - `POST /api/grid/upload` — Dynamically ingest GRID-compatible JSON match telemetry.
+- `POST /api/grid/jsonl` — Stream-parse official Cloud9 x GRID LoL JSONL event envelopes into Fearless locked champions, team picks/bans, objectives, and validity summary.
+
+## Official GRID Dataset Integration (`STL_DATA_DIR`)
+Per the hackathon data license, no official GRID `.jsonl.zst` files are committed to this repository. Point `STL_DATA_DIR` to your local clone of `stl-hackathon-2026-grid-starter` (defaults to `../stl-hackathon-2026-grid-starter`):
+```python
+from draftforge.grid_stream import parse_grid_series_stream, resolve_stl_data_dir
+
+grid_dir = resolve_stl_data_dir()
+summary = parse_grid_series_stream(grid_dir / "lol" / "events_<seriesId>_grid.jsonl.zst")
+print(summary.fearless_locked_champions, summary.team_objectives)
+```
