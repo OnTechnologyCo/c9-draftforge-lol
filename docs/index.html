@@ -212,8 +212,8 @@
         <option value="FlyQuest">Opponent: FlyQuest</option>
       </select>
       <label style="font-size:12px; cursor:pointer; background:var(--panel-2); border:1px solid var(--border); padding:8px 10px; border-radius:8px;">
-        Upload GRID JSON
-        <input id="gridFile" type="file" accept=".json" style="display:none" />
+        Upload GRID JSON / .jsonl
+        <input id="gridFile" type="file" accept=".json,.jsonl" style="display:none" />
       </label>
       <button class="primary" id="autoStepBtn">Apply Top AI Rec</button>
       <button class="warn" id="nextGameBtn">Commit Game &rarr; Next Fearless Game</button>
@@ -247,6 +247,20 @@
           Champions picked in earlier games of this Bo5 series are permanently unavailable in later games.
         </div>
         <div id="fearlessStrip" class="fearless-strip"><span style="font-size:12px;color:var(--muted)">Game 1 — no champions locked yet.</span></div>
+      </div>
+
+      <div class="card">
+        <h2>GRID .jsonl Stream Parser <span id="gridStreamBadge" class="badge">READY</span></h2>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+          Ingest official GRID Series Events (<code>.jsonl</code>) via <code>POST /api/grid/jsonl</code> or standalone browser mode to extract Fearless locks &amp; objective control.
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button class="primary" id="loadSampleGridBtn" style="font-size:12px; padding:6px 10px;">Load Synthetic Bo5 Feed</button>
+          <button class="warn" id="syncGridLocksBtn" style="font-size:12px; padding:6px 10px;" disabled>Sync Locks &rarr; Draft</button>
+        </div>
+        <div id="gridStreamSummary" style="font-size:12px; color:var(--muted); line-height:1.5;">
+          No GRID <code>.jsonl</code> series loaded yet. Upload a <code>.jsonl</code> file above or click <strong>Load Synthetic Bo5 Feed</strong>.
+        </div>
       </div>
     </section>
 
@@ -733,11 +747,147 @@
       renderDraft();
     });
 
+    const SYNTHETIC_GRID_JSONL = [
+      JSON.stringify({events:[{type:"series-started-game",actor:{type:"series",id:"syn-bo5-2026"},target:{type:"game",id:"1"}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}},target:{type:"character",state:{name:"Rumble"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}},target:{type:"character",state:{name:"Vi"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}},target:{type:"character",state:{name:"Orianna"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}},target:{type:"character",state:{name:"KSante"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}},target:{type:"character",state:{name:"Sejuani"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}},target:{type:"character",state:{name:"Azir"}}}]}),
+      JSON.stringify({events:[{type:"team-killed-herald",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}}}]}),
+      JSON.stringify({events:[{type:"team-killed-dragon",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}}}]}),
+      JSON.stringify({events:[{type:"team-killed-baron",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}}}]}),
+      JSON.stringify({events:[{type:"team-won-game",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}}}]}),
+      JSON.stringify({events:[{type:"series-started-game",actor:{type:"series",id:"syn-bo5-2026"},target:{type:"game",id:"2"}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}},target:{type:"character",state:{name:"Renekton"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Cloud9",state:{name:"Cloud9"}},target:{type:"character",state:{name:"Maokai"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}},target:{type:"character",state:{name:"Aatrox"}}}]}),
+      JSON.stringify({events:[{type:"team-picked-character",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}},target:{type:"character",state:{name:"Taliyah"}}}]}),
+      JSON.stringify({events:[{type:"team-killed-dragon",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}}}]}),
+      JSON.stringify({events:[{type:"team-won-game",actor:{type:"team",id:"Team Liquid",state:{name:"Team Liquid"}}}]}),
+    ].join("\n");
+
+    let lastGridSummary = null;
+
+    function parseGridJsonlClient(jsonlText, seriesId) {
+      const lines = jsonlText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (!lines.length) throw new Error("Empty JSONL payload");
+      const summary = {
+        series_id: seriesId || "uploaded-jsonl",
+        sessions: lines.length,
+        valid: 0,
+        games_seen: 0,
+        fearless_locked_champions: [],
+        team_picks: {},
+        team_bans: {},
+        team_wins: {},
+        team_objectives: {},
+        event_count: 0,
+      };
+      const lockedSet = new Set();
+      const ensureTeam = (t) => {
+        if (!summary.team_picks[t]) summary.team_picks[t] = [];
+        if (!summary.team_bans[t]) summary.team_bans[t] = [];
+        if (!summary.team_wins[t]) summary.team_wins[t] = 0;
+        if (!summary.team_objectives[t]) summary.team_objectives[t] = { dragon: 0, baron: 0, herald: 0 };
+      };
+      for (const line of lines) {
+        const env = JSON.parse(line);
+        summary.valid += 1;
+        for (const ev of (env.events || [])) {
+          summary.event_count += 1;
+          const et = ev.type || "";
+          const actor = ev.actor || {};
+          const target = ev.target || {};
+          const team = (actor.state && actor.state.name) || actor.id || "Unknown";
+          const champ = (target.state && target.state.name) || target.id || "";
+          if (et === "series-started-game") summary.games_seen += 1;
+          else if (et === "team-picked-character" && champ) {
+            ensureTeam(team);
+            summary.team_picks[team].push(champ);
+            lockedSet.add(champ);
+          } else if (et === "team-banned-character" && champ) {
+            ensureTeam(team);
+            summary.team_bans[team].push(champ);
+          } else if (et === "team-won-game") {
+            ensureTeam(team);
+            summary.team_wins[team] += 1;
+          } else if (et === "team-killed-dragon") {
+            ensureTeam(team);
+            summary.team_objectives[team].dragon += 1;
+          } else if (et === "team-killed-baron") {
+            ensureTeam(team);
+            summary.team_objectives[team].baron += 1;
+          } else if (et === "team-killed-herald") {
+            ensureTeam(team);
+            summary.team_objectives[team].herald += 1;
+          }
+        }
+      }
+      summary.fearless_locked_champions = [...lockedSet].sort();
+      return summary;
+    }
+
+    async function ingestGridJsonl(jsonlText, seriesId) {
+      let summary;
+      if (backendAvailable) {
+        const res = await fetch("/api/grid/jsonl", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonl_text: jsonlText, series_id: seriesId || "uploaded-jsonl" }),
+        });
+        if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+        summary = await res.json();
+      } else {
+        summary = parseGridJsonlClient(jsonlText, seriesId);
+      }
+      lastGridSummary = summary;
+      document.getElementById("gridStreamBadge").textContent = `${summary.games_seen}G / ${summary.event_count} EV`;
+      document.getElementById("gridStreamBadge").className = "badge green";
+      document.getElementById("syncGridLocksBtn").disabled = !summary.fearless_locked_champions.length;
+      const teamRows = Object.keys(summary.team_picks || {}).map(t => {
+        const wins = (summary.team_wins && summary.team_wins[t]) || 0;
+        const obj = (summary.team_objectives && summary.team_objectives[t]) || { dragon: 0, baron: 0, herald: 0 };
+        return `<div style="margin-top:4px;"><strong>${t}</strong>: ${wins}W &middot; Drg ${obj.dragon || 0} / Bar ${obj.baron || 0} / Her ${obj.herald || 0}</div>`;
+      }).join("");
+      document.getElementById("gridStreamSummary").innerHTML = `
+        <div><strong>Series:</strong> ${summary.series_id} &middot; <strong>Locked:</strong> ${summary.fearless_locked_champions.length} champs</div>
+        ${teamRows}
+        <div class="fearless-strip" style="margin-top:8px;">
+          ${summary.fearless_locked_champions.map(c => `<span class="locked-chip">${c}</span>`).join("")}
+        </div>
+      `;
+    }
+
+    document.getElementById("loadSampleGridBtn").addEventListener("click", async () => {
+      try {
+        await ingestGridJsonl(SYNTHETIC_GRID_JSONL, "synthetic-bo5-c9-tl");
+      } catch (err) {
+        alert("GRID stream parse error: " + err.message);
+      }
+    });
+
+    document.getElementById("syncGridLocksBtn").addEventListener("click", async () => {
+      if (!lastGridSummary || !lastGridSummary.fearless_locked_champions.length) return;
+      const known = lastGridSummary.fearless_locked_champions.filter(c => Object.prototype.hasOwnProperty.call(CHAMPIONS, c));
+      const games = Math.max(1, Math.min(state.best_of - 1, lastGridSummary.games_seen || 1));
+      state.prior_games_picks = { 1: known };
+      state.current_game = Math.min(state.best_of, games + 1);
+      state.blue_bans = []; state.red_bans = []; state.blue_picks = []; state.red_picks = [];
+      await renderDraft();
+    });
+
     document.getElementById("gridFile").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       try {
-        const parsed = JSON.parse(await file.text());
+        const rawText = await file.text();
+        if (file.name.toLowerCase().endsWith(".jsonl")) {
+          await ingestGridJsonl(rawText, file.name.replace(/\.jsonl$/i, ""));
+          return;
+        }
+        const parsed = JSON.parse(rawText);
         const matches = parsed.matches || [];
         if (!matches.length) { alert("No 'matches' array found in JSON."); return; }
         if (backendAvailable) {
@@ -762,7 +912,7 @@
         await renderScouting();
         await renderDraft();
       } catch (err) {
-        alert("Invalid GRID JSON: " + err.message);
+        alert("Invalid GRID JSON/.jsonl: " + err.message);
       }
     });
 
