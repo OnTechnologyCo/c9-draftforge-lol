@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C9 DraftForge — LoL Macro Scouting &amp; Fearless Draft Coach Room</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --panel: #0d1626;
+      --panel-2: #121f36;
+      --border: #1e3152;
+      --text: #e6eefb;
+      --muted: #8ea4c8;
+      --c9: #00a8e8;
+      --c9-dim: rgba(0, 168, 232, 0.16);
+      --red: #f43f5e;
+      --red-dim: rgba(244, 63, 94, 0.16);
+      --gold: #f59e0b;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #0d223f 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: rgba(13, 22, 38, 0.92);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #00a8e8, #0057a3);
+      display: grid; place-items: center; font-weight: 800; font-size: 16px;
+      box-shadow: 0 0 18px rgba(0, 168, 232, 0.4);
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    select, button, input[type="text"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover { border-color: var(--c9); }
+    button.primary { background: var(--c9); color: #031524; border-color: var(--c9); }
+    button.primary:hover { filter: brightness(1.1); }
+    button.warn { background: rgba(245, 158, 11, 0.18); border-color: var(--gold); color: #fcd34d; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px;
+      background: var(--c9-dim); color: #7dd3fc; border: 1px solid rgba(0, 168, 232, 0.35);
+    }
+    .badge.red { background: var(--red-dim); color: #fda4af; border-color: rgba(244, 63, 94, 0.4); }
+    .badge.gold { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+    .badge.green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 1080px) { main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #93c5fd;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .kpi .label { font-size: 11px; color: var(--muted); }
+    .kpi .val { font-size: 19px; font-weight: 800; margin-top: 4px; }
+
+    .insight {
+      background: var(--panel-2);
+      border-left: 3px solid var(--c9);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .insight.FEARLESS_PINCH { border-left-color: var(--gold); }
+    .insight.BAN_PRIORITY { border-left-color: var(--red); }
+    .insight .cat { font-size: 10px; font-weight: 800; letter-spacing: 0.7px; color: var(--muted); }
+    .insight .head { font-size: 13px; font-weight: 700; margin: 4px 0; }
+    .insight .ev { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .insight .act { font-size: 12px; color: #bae6fd; margin-top: 6px; }
+
+    /* Win-rate bar */
+    .wr-bar-wrap { margin-bottom: 14px; }
+    .wr-labels { display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; margin-bottom: 6px; }
+    .wr-bar {
+      height: 14px; border-radius: 999px; overflow: hidden; display: flex;
+      background: #1b2840; border: 1px solid var(--border);
+    }
+    .wr-blue { background: linear-gradient(90deg, #0284c7, #00a8e8); transition: width 0.25s ease; }
+    .wr-red { background: linear-gradient(90deg, #e11d48, #f43f5e); transition: width 0.25s ease; }
+    .breakdown { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+    .breakdown span { background: var(--panel-2); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); }
+
+    /* Draft columns */
+    .draft-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .side-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .side-box.blue { border-top: 3px solid var(--c9); }
+    .side-box.red { border-top: 3px solid var(--red); }
+    .side-title { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin-bottom: 10px; }
+    .slot-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .ban-pill {
+      font-size: 11px; padding: 4px 8px; border-radius: 6px;
+      background: rgba(244, 63, 94, 0.14); border: 1px dashed rgba(244, 63, 94, 0.5); color: #fecdd3;
+    }
+    .pick-slot {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; margin-bottom: 6px; border-radius: 8px;
+      background: rgba(6, 11, 20, 0.65); border: 1px solid var(--border); font-size: 13px;
+    }
+    .pick-slot.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+
+    /* Recommendations */
+    .rec-list { display: grid; gap: 8px; }
+    .rec-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .rec-item:hover { border-color: var(--c9); }
+    .rec-name { font-weight: 700; font-size: 14px; }
+    .rec-rat { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Champion picker */
+    .picker-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .role-btn.active { background: var(--c9); color: #031524; border-color: var(--c9); }
+    .champ-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .champ-btn {
+      text-align: left; padding: 8px; border-radius: 8px;
+      background: var(--panel-2); border: 1px solid var(--border);
+    }
+    .champ-btn .c-name { font-weight: 700; font-size: 13px; display: block; }
+    .champ-btn .c-meta { font-size: 10px; color: var(--muted); }
+    .champ-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .champ-btn.fearless-locked { border-color: var(--gold); background: rgba(245, 158, 11, 0.1); }
+
+    .fearless-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+    .locked-chip {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">C9</div>
+      <div>
+        <h1>C9 DraftForge — Fearless Draft &amp; Macro Scouting Room</h1>
+        <p>Cloud9 x JetBrains Hackathon 2026 &middot; GRID-Compatible Telemetry &middot; Bo3/Bo5 Fearless Engine</p>
+      </div>
+    </div>
+    <div class="controls">
+      <span id="modeBadge" class="badge">ENGINE: INITIALIZING</span>
+      <select id="opponentSelect">
+        <option value="Team Liquid">Opponent: Team Liquid</option>
+        <option value="FlyQuest">Opponent: FlyQuest</option>
+      </select>
+      <label style="font-size:12px; cursor:pointer; background:var(--panel-2); border:1px solid var(--border); padding:8px 10px; border-radius:8px;">
+        Upload GRID JSON
+        <input id="gridFile" type="file" accept=".json" style="display:none" />
+      </label>
+      <button class="primary" id="autoStepBtn">Apply Top AI Rec</button>
+      <button class="warn" id="nextGameBtn">Commit Game &rarr; Next Fearless Game</button>
+      <button id="resetBtn">Reset Series</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: Opponent Scouting & How to Win -->
+    <section>
+      <div class="card">
+        <h2>Opponent Scouting <span id="scoutGames" class="badge">-</span></h2>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="label">Overall Win Rate</div><div class="val" id="kpiOverall">-</div></div>
+          <div class="kpi"><div class="label">Game 1 vs Game 2+</div><div class="val" id="kpiFearless">-</div></div>
+          <div class="kpi"><div class="label">Primary Clear Path</div><div class="val" style="font-size:14px" id="kpiClear">-</div></div>
+          <div class="kpi"><div class="label">Objective / GD@15</div><div class="val" style="font-size:14px" id="kpiObj">-</div></div>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">Top Comfort Picks:</div>
+        <div id="topPicksList" class="slot-row"></div>
+      </div>
+
+      <div class="card">
+        <h2>How To Win — Counter Plan <span class="badge green">DATA-BACKED</span></h2>
+        <div id="insightsList"></div>
+      </div>
+
+      <div class="card">
+        <h2>Fearless-Locked Pool <span id="lockedCount" class="badge gold">0 Locked</span></h2>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+          Champions picked in earlier games of this Bo5 series are permanently unavailable in later games.
+        </div>
+        <div id="fearlessStrip" class="fearless-strip"><span style="font-size:12px;color:var(--muted)">Game 1 — no champions locked yet.</span></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Live Bo5 Fearless Draft Board -->
+    <section>
+      <div class="card">
+        <h2>
+          <span>Live Win-Rate Impact &mdash; <span id="seriesHeader">Game 1 of Bo5</span></span>
+          <span id="nextActionBadge" class="badge gold">NEXT: BB1 (BLUE BAN)</span>
+        </h2>
+        <div class="wr-bar-wrap">
+          <div class="wr-labels">
+            <span style="color:var(--c9)" id="blueWrLabel">Cloud9: 53.4%</span>
+            <span style="color:var(--red)" id="redWrLabel">Team Liquid: 46.6%</span>
+          </div>
+          <div class="wr-bar">
+            <div id="wrBlueBar" class="wr-blue" style="width:53.4%"></div>
+            <div id="wrRedBar" class="wr-red" style="width:46.6%"></div>
+          </div>
+          <div class="breakdown" id="wrBreakdown"></div>
+        </div>
+
+        <div class="draft-grid">
+          <div class="side-box blue">
+            <div class="side-title"><span style="color:var(--c9)">BLUE SIDE: Cloud9</span><span class="badge">FP</span></div>
+            <div class="slot-row" id="blueBans"></div>
+            <div id="bluePicks"></div>
+          </div>
+          <div class="side-box red">
+            <div class="side-title"><span style="color:var(--red)" id="redTeamTitle">RED SIDE: Team Liquid</span><span class="badge red">COUNTER</span></div>
+            <div class="slot-row" id="redBans"></div>
+            <div id="redPicks"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>AI Next-Action Recommendations <span class="badge">LIVE DELTA</span></h2>
+        <div id="recList" class="rec-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Champion Pool (Click to Apply to Active Slot)</h2>
+        <div class="picker-bar">
+          <button class="role-btn active" data-role="ALL">ALL</button>
+          <button class="role-btn" data-role="TOP">TOP</button>
+          <button class="role-btn" data-role="JGL">JGL</button>
+          <button class="role-btn" data-role="MID">MID</button>
+          <button class="role-btn" data-role="BOT">BOT</button>
+          <button class="role-btn" data-role="SUP">SUP</button>
+          <input id="champSearch" type="text" placeholder="Search champion..." style="flex:1; min-width:140px;" />
+        </div>
+        <div id="champGrid" class="champ-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Standard 20-step pro draft sequence
+    const SEQUENCE = [
+      ["blue","BAN","BB1"],["red","BAN","RB1"],["blue","BAN","BB2"],["red","BAN","RB2"],["blue","BAN","BB3"],["red","BAN","RB3"],
+      ["blue","PICK","B1"],["red","PICK","R1"],["red","PICK","R2"],["blue","PICK","B2"],["blue","PICK","B3"],["red","PICK","R3"],
+      ["red","BAN","RB4"],["blue","BAN","BB4"],["red","BAN","RB5"],["blue","BAN","BB5"],
+      ["red","PICK","R4"],["blue","PICK","B4"],["blue","PICK","B5"],["red","PICK","R5"]
+    ];
+
+    // Mirrored 2026 pro champion dataset for zero-install GitHub Pages live demo
+    const CHAMPIONS = {
+      KSante:{roles:["TOP"],damage:"TANK",early:0.58,engage:0.82,wr:0.515},
+      Rumble:{roles:["TOP","MID"],damage:"AP",early:0.88,engage:0.78,wr:0.528},
+      Renekton:{roles:["TOP"],damage:"AD",early:0.86,engage:0.74,wr:0.505},
+      Gnar:{roles:["TOP"],damage:"AD",early:0.68,engage:0.85,wr:0.512},
+      Ambessa:{roles:["TOP"],damage:"AD",early:0.74,engage:0.76,wr:0.522},
+      Jax:{roles:["TOP"],damage:"MIXED",early:0.60,engage:0.65,wr:0.510},
+      Ornn:{roles:["TOP"],damage:"TANK",early:0.45,engage:0.92,wr:0.514},
+      Jayce:{roles:["TOP","MID"],damage:"AD",early:0.85,engage:0.30,wr:0.504},
+      Sejuani:{roles:["JGL"],damage:"TANK",early:0.66,engage:0.90,wr:0.526},
+      Vi:{roles:["JGL"],damage:"AD",early:0.76,engage:0.92,wr:0.518},
+      Maokai:{roles:["JGL","SUP"],damage:"TANK",early:0.62,engage:0.88,wr:0.520},
+      Viego:{roles:["JGL"],damage:"AD",early:0.70,engage:0.62,wr:0.516},
+      Skarner:{roles:["JGL"],damage:"TANK",early:0.72,engage:0.88,wr:0.530},
+      XinZhao:{roles:["JGL"],damage:"AD",early:0.84,engage:0.76,wr:0.512},
+      Nocturne:{roles:["JGL"],damage:"AD",early:0.74,engage:0.84,wr:0.509},
+      Zyra:{roles:["JGL"],damage:"AP",early:0.80,engage:0.58,wr:0.515},
+      Azir:{roles:["MID"],damage:"AP",early:0.62,engage:0.80,wr:0.520},
+      Orianna:{roles:["MID"],damage:"AP",early:0.74,engage:0.82,wr:0.524},
+      Ahri:{roles:["MID"],damage:"AP",early:0.76,engage:0.78,wr:0.516},
+      Yone:{roles:["MID","TOP"],damage:"AD",early:0.60,engage:0.82,wr:0.518},
+      Taliyah:{roles:["MID","JGL"],damage:"AP",early:0.72,engage:0.68,wr:0.519},
+      Aurora:{roles:["MID","TOP"],damage:"AP",early:0.78,engage:0.76,wr:0.525},
+      Corki:{roles:["MID","BOT"],damage:"AD",early:0.80,engage:0.30,wr:0.511},
+      Sylas:{roles:["MID"],damage:"AP",early:0.66,engage:0.74,wr:0.510},
+      Varus:{roles:["BOT"],damage:"MIXED",early:0.86,engage:0.72,wr:0.522},
+      Kalista:{roles:["BOT"],damage:"AD",early:0.92,engage:0.76,wr:0.518},
+      KaiSa:{roles:["BOT"],damage:"MIXED",early:0.62,engage:0.62,wr:0.521},
+      Ezreal:{roles:["BOT"],damage:"AD",early:0.72,engage:0.25,wr:0.508},
+      Ashe:{roles:["BOT"],damage:"AD",early:0.84,engage:0.86,wr:0.520},
+      Jhin:{roles:["BOT"],damage:"AD",early:0.76,engage:0.74,wr:0.514},
+      Zeri:{roles:["BOT"],damage:"AD",early:0.52,engage:0.45,wr:0.512},
+      CorkiBot:{roles:["BOT"],damage:"AD",early:0.78,engage:0.30,wr:0.509},
+      Rell:{roles:["SUP"],damage:"TANK",early:0.72,engage:0.95,wr:0.525},
+      Nautilus:{roles:["SUP"],damage:"TANK",early:0.82,engage:0.92,wr:0.517},
+      Rakan:{roles:["SUP"],damage:"TANK",early:0.68,engage:0.90,wr:0.521},
+      Alistar:{roles:["SUP"],damage:"TANK",early:0.66,engage:0.88,wr:0.515},
+      Renata:{roles:["SUP"],damage:"AP",early:0.74,engage:0.64,wr:0.519},
+      Poppy:{roles:["SUP","JGL","TOP"],damage:"TANK",early:0.78,engage:0.76,wr:0.523},
+      Braum:{roles:["SUP"],damage:"TANK",early:0.60,engage:0.68,wr:0.512},
+      Leona:{roles:["SUP"],damage:"TANK",early:0.78,engage:0.92,wr:0.516}
+    };
+
+    const SYNERGIES = {
+      "Sejuani|Yone":2.6,"Sejuani|Renekton":2.4,"Sejuani|Jax":2.1,"Vi|Ahri":2.8,"Vi|Orianna":2.5,
+      "Nocturne|Orianna":2.9,"Kalista|Renata":2.7,"Kalista|Nautilus":2.3,"KaiSa|Nautilus":2.5,"KaiSa|Rell":2.4,
+      "Rumble|Skarner":2.6,"Rumble|Rell":2.5,"Ashe|Braum":2.0,"Jhin|Leona":2.1,"Aurora|Skarner":2.4,"Azir|Rell":2.2
+    };
+    const COUNTERS = {
+      "Poppy|Vi":3.2,"Poppy|Rakan":2.8,"Poppy|Sejuani":2.3,"Taliyah|Vi":2.6,"Taliyah|Ahri":2.1,"Taliyah|Kalista":2.4,
+      "Renata|Rell":2.5,"Renata|Leona":2.4,"Braum|Nautilus":2.1,"Braum|Ornn":2.4,"Rumble|KSante":2.5,"Gnar|KSante":1.9,
+      "Sylas|Maokai":2.3,"Sylas|Rell":2.0,"Ambessa|Rumble":2.2,"Skarner|Viego":2.0
+    };
+
+    let LOCAL_MATCHES = [
+      {team:"Team Liquid",game_number:1,won:true,picks:{TOP:"KSante",JGL:"Sejuani",MID:"Orianna",BOT:"Varus",SUP:"Rell"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:2100,vision_score_per_min:3.8}},
+      {team:"Team Liquid",game_number:2,won:false,picks:{TOP:"Renekton",JGL:"Maokai",MID:"Ahri",BOT:"Ezreal",SUP:"Leona"},macro:{first_clear_path:"TOP_TO_BOT",first_objective_focus:"DRAGON",gd15:-1450,vision_score_per_min:3.1}},
+      {team:"Team Liquid",game_number:3,won:false,picks:{TOP:"Ornn",JGL:"XinZhao",MID:"Taliyah",BOT:"Jhin",SUP:"Nautilus"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:-900,vision_score_per_min:3.3}},
+      {team:"Team Liquid",game_number:1,won:true,picks:{TOP:"Gnar",JGL:"Sejuani",MID:"Yone",BOT:"Ashe",SUP:"Braum"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:2850,vision_score_per_min:4.0}},
+      {team:"Team Liquid",game_number:2,won:true,picks:{TOP:"KSante",JGL:"Skarner",MID:"Orianna",BOT:"Varus",SUP:"Rakan"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:1600,vision_score_per_min:3.7}},
+      {team:"Team Liquid",game_number:3,won:false,picks:{TOP:"Ambessa",JGL:"Viego",MID:"Sylas",BOT:"KaiSa",SUP:"Alistar"},macro:{first_clear_path:"TOP_TO_BOT",first_objective_focus:"DRAGON",gd15:-2300,vision_score_per_min:2.9}},
+      {team:"Team Liquid",game_number:1,won:true,picks:{TOP:"Renekton",JGL:"Sejuani",MID:"Azir",BOT:"Varus",SUP:"Rell"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:3100,vision_score_per_min:4.1}},
+      {team:"Team Liquid",game_number:2,won:false,picks:{TOP:"Jax",JGL:"Nocturne",MID:"Ahri",BOT:"Ezreal",SUP:"Renata"},macro:{first_clear_path:"TOP_TO_BOT",first_objective_focus:"DRAGON",gd15:-1800,vision_score_per_min:3.0}},
+      {team:"FlyQuest",game_number:1,won:true,picks:{TOP:"Rumble",JGL:"Vi",MID:"Ahri",BOT:"Kalista",SUP:"Renata"},macro:{first_clear_path:"TOP_TO_BOT",first_objective_focus:"DRAGON",gd15:1950,vision_score_per_min:3.9}},
+      {team:"FlyQuest",game_number:2,won:true,picks:{TOP:"Ambessa",JGL:"Zyra",MID:"Taliyah",BOT:"Ashe",SUP:"Poppy"},macro:{first_clear_path:"INVADE",first_objective_focus:"VOIDGRUBS",gd15:1400,vision_score_per_min:3.8}},
+      {team:"FlyQuest",game_number:3,won:false,picks:{TOP:"Jayce",JGL:"Viego",MID:"Corki",BOT:"KaiSa",SUP:"Alistar"},macro:{first_clear_path:"BOT_TO_TOP",first_objective_focus:"VOIDGRUBS",gd15:-1100,vision_score_per_min:3.4}}
+    ];
+
+    let backendAvailable = false;
+    let roleFilter = "ALL";
+    let searchFilter = "";
+    let lastRecs = [];
+
+    let state = {
+      blue_team: "Cloud9",
+      red_team: "Team Liquid",
+      best_of: 5,
+      current_game: 1,
+      prior_games_picks: {},
+      blue_bans: [],
+      red_bans: [],
+      blue_picks: [],
+      red_picks: []
+    };
+
+    function getFearlessLocked(st) {
+      const s = new Set();
+      Object.entries(st.prior_games_picks).forEach(([g, list]) => {
+        if (Number(g) < st.current_game) list.forEach(c => s.add(c));
+      });
+      return s;
+    }
+
+    function getUnavailable(st) {
+      const s = getFearlessLocked(st);
+      [...st.blue_bans, ...st.red_bans, ...st.blue_picks, ...st.red_picks].forEach(c => s.add(c));
+      return s;
+    }
+
+    function nextAction(st) {
+      const idx = st.blue_bans.length + st.red_bans.length + st.blue_picks.length + st.red_picks.length;
+      if (idx >= SEQUENCE.length) return null;
+      const [side, phase, slot] = SEQUENCE[idx];
+      return { side, phase, slot };
+    }
+
+    function localScout(team) {
+      const ms = LOCAL_MATCHES.filter(m => m.team.toLowerCase() === team.toLowerCase());
+      const total = ms.length || 1;
+      const wins = ms.filter(m => m.won).length;
+      const g1 = ms.filter(m => m.game_number === 1);
+      const g2 = ms.filter(m => m.game_number >= 2);
+      const g1Wr = g1.length ? +(100 * g1.filter(m => m.won).length / g1.length).toFixed(1) : null;
+      const g2Wr = g2.length ? +(100 * g2.filter(m => m.won).length / g2.length).toFixed(1) : null;
+      const drop = (g1Wr !== null && g2Wr !== null) ? +(g1Wr - g2Wr).toFixed(1) : 0;
+
+      const pickCnt = {}, pickWin = {}, g1Cnt = {}, clearCnt = {}, objCnt = {};
+      let gdSum = 0;
+      ms.forEach(m => {
+        gdSum += m.macro.gd15;
+        clearCnt[m.macro.first_clear_path] = (clearCnt[m.macro.first_clear_path] || 0) + 1;
+        objCnt[m.macro.first_objective_focus] = (objCnt[m.macro.first_objective_focus] || 0) + 1;
+        Object.values(m.picks).forEach(ch => {
+          pickCnt[ch] = (pickCnt[ch] || 0) + 1;
+          if (m.won) pickWin[ch] = (pickWin[ch] || 0) + 1;
+          if (m.game_number === 1) g1Cnt[ch] = (g1Cnt[ch] || 0) + 1;
+        });
+      });
+
+      const topPicks = Object.entries(pickCnt).sort((a,b) => b[1]-a[1]).slice(0, 6).map(([c, cnt]) => ({
+        champion: c, games: cnt, pick_rate_pct: +(100*cnt/total).toFixed(1), win_rate_pct: +(100*(pickWin[c]||0)/cnt).toFixed(1)
+      }));
+      const topClear = Object.entries(clearCnt).sort((a,b)=>b[1]-a[1])[0] || ["BOT_TO_TOP", 1];
+      const topObj = Object.entries(objCnt).sort((a,b)=>b[1]-a[1])[0] || ["VOIDGRUBS", 1];
+      const g1Sig = Object.entries(g1Cnt).sort((a,b)=>b[1]-a[1])[0];
+
+      const report = {
+        team, games_analyzed: ms.length, overall_win_rate_pct: +(100*wins/total).toFixed(1),
+        game1_win_rate_pct: g1Wr, fearless_game2_plus_win_rate_pct: g2Wr, fearless_dropoff_pct: drop,
+        top_picks: topPicks,
+        macro_profile: {
+          primary_clear_path: topClear[0], clear_path_share_pct: +(100*topClear[1]/total).toFixed(1),
+          primary_objective: topObj[0], objective_share_pct: +(100*topObj[1]/total).toFixed(1),
+          avg_gd15: Math.round(gdSum / total)
+        }
+      };
+
+      const insights = [];
+      if (drop >= 10 && g1Sig) {
+        insights.push({
+          category: "FEARLESS_PINCH",
+          headline: `Pinch ${team}'s Game 1 ${g1Sig[0]} comfort to trigger a -${drop}% Fearless drop-off`,
+          evidence: `${team} picks ${g1Sig[0]} in ${Math.round(100*g1Sig[1]/Math.max(1,g1.length))}% of Game 1s (G1 ${g1Wr}% WR vs G2+ ${g2Wr}% WR).`,
+          recommended_action: `Ban ${g1Sig[0]} in Phase 1 (BB1/RB1) or force a Game 1 handshake then attack their shallow backup pool in Games 2-3.`
+        });
+      }
+      if (report.macro_profile.objective_share_pct >= 55) {
+        insights.push({
+          category: "MACRO_EXPLOIT",
+          headline: `Disrupt ${team}'s ${topClear[0]} -> ${topObj[0]} script (${report.macro_profile.objective_share_pct}%)`,
+          evidence: `Avg GD@15 is ${report.macro_profile.avg_gd15 >= 0 ? "+" : ""}${report.macro_profile.avg_gd15} across ${ms.length} games.`,
+          recommended_action: topObj[0] === "VOIDGRUBS"
+            ? "Draft high-early-prio Top/Mid (Rumble, Renekton, Aurora) to contest 6:00 Voidgrubs."
+            : "Draft strong bot-lane push (Varus/Kalista + Renata/Ashe) to deny early Drake stacking."
+        });
+      }
+      const hot = topPicks.find(p => p.games >= 2 && p.win_rate_pct >= 66);
+      if (hot) {
+        insights.push({
+          category: "BAN_PRIORITY",
+          headline: `Must-answer comfort pick: ${hot.champion} (${hot.win_rate_pct}% WR / ${hot.games}g)`,
+          evidence: `${team} shows ${hot.pick_rate_pct}% presence on ${hot.champion}.`,
+          recommended_action: `Phase 1 ban ${hot.champion} or hold direct counter (Poppy/Taliyah/Renata) in Phase 2.`
+        });
+      }
+      return { report, how_to_win: insights };
+    }
+
+    function synScore(picks) {
+      let s = 0;
+      for (let i=0;i<picks.length;i++) for (let j=i+1;j<picks.length;j++) {
+        s += (SYNERGIES[`${picks[i]}|${picks[j]}`]||0) + (SYNERGIES[`${picks[j]}|${picks[i]}`]||0);
+      }
+      return s;
+    }
+    function cntScore(bp, rp) {
+      let s = 0;
+      bp.forEach(a => rp.forEach(b => { s += (COUNTERS[`${a}|${b}`]||0) - (COUNTERS[`${b}|${a}`]||0); }));
+      return s;
+    }
+    function compBonus(picks) {
+      const ps = picks.map(c => CHAMPIONS[c]).filter(Boolean);
+      if (!ps.length) return 0;
+      const dmg = new Set(ps.map(p => p.damage));
+      let b = 0;
+      if ((dmg.has("AD")||dmg.has("MIXED")) && (dmg.has("AP")||dmg.has("MIXED"))) b += 1.4;
+      if (ps.some(p => p.engage >= 0.85)) b += 1.2;
+      else if (ps.length >= 4 && Math.max(...ps.map(p => p.engage)) < 0.65) b -= 2.2;
+      if (ps.length <= 3) b += 0.6 * ps.filter(p => p.roles.length > 1).length;
+      return b;
+    }
+
+    function localEvaluate(st) {
+      let pts = 1.5;
+      st.blue_picks.forEach(c => { if (CHAMPIONS[c]) pts += (CHAMPIONS[c].wr - 0.5)*100; });
+      st.red_picks.forEach(c => { if (CHAMPIONS[c]) pts -= (CHAMPIONS[c].wr - 0.5)*100; });
+      const bSyn = synScore(st.blue_picks), rSyn = synScore(st.red_picks);
+      const cnt = cntScore(st.blue_picks, st.red_picks);
+      const bBal = compBonus(st.blue_picks), rBal = compBonus(st.red_picks);
+      const total = pts + (bSyn - rSyn) + cnt + (bBal - rBal);
+      const blueWr = +(100 / (1 + Math.exp(-total / 11))).toFixed(1);
+      return {
+        blue_win_rate_pct: blueWr, red_win_rate_pct: +(100 - blueWr).toFixed(1),
+        breakdown: {
+          synergy_delta: +(bSyn - rSyn).toFixed(2), counter_delta: +cnt.toFixed(2),
+          comp_balance_delta: +(bBal - rBal).toFixed(2), opponent_comfort_delta: 0
+        }
+      };
+    }
+
+    function localRecommend(st) {
+      const nxt = nextAction(st);
+      if (!nxt) return [];
+      const unavail = getUnavailable(st);
+      const base = localEvaluate(st).blue_win_rate_pct;
+      const oppTeam = nxt.side === "blue" ? st.red_team : st.blue_team;
+      const oppMs = LOCAL_MATCHES.filter(m => m.team.toLowerCase() === oppTeam.toLowerCase());
+      const freq = {}, wins = {};
+      oppMs.forEach(m => Object.values(m.picks).forEach(ch => { freq[ch]=(freq[ch]||0)+1; if (m.won) wins[ch]=(wins[ch]||0)+1; }));
+
+      const recs = [];
+      Object.keys(CHAMPIONS).forEach(ch => {
+        if (unavail.has(ch)) return;
+        const prof = CHAMPIONS[ch];
+        if (nxt.phase === "PICK") {
+          const sim = JSON.parse(JSON.stringify(st));
+          (nxt.side === "blue" ? sim.blue_picks : sim.red_picks).push(ch);
+          const proj = localEvaluate(sim).blue_win_rate_pct;
+          const delta = nxt.side === "blue" ? +(proj - base).toFixed(2) : +(base - proj).toFixed(2);
+          const flex = prof.roles.length > 1 ? `Flex (${prof.roles.join("/")})` : prof.roles[0];
+          recs.push({ champion: ch, action: "PICK", expected_wr_delta: delta, projected_blue_wr: proj,
+            rationale: `${flex} | Base ${(prof.wr*100).toFixed(1)}% WR, Engage ${prof.engage.toFixed(2)}, Early ${prof.early.toFixed(2)}` });
+        } else {
+          const f = freq[ch] || 0;
+          const wr = f ? (wins[ch]||0)/f : 0.5;
+          const score = +((prof.wr - 0.5)*60 + f*(1.2 + Math.max(0, wr - 0.45)*3) + (st.current_game >= 2 && f >= 2 ? 1.5 : 0)).toFixed(2);
+          recs.push({ champion: ch, action: "BAN", expected_wr_delta: score, projected_blue_wr: base,
+            rationale: `Denies ${oppTeam} comfort (${f}g, ${Math.round(wr*100)}% WR) + meta threat` });
+        }
+      });
+      return recs.sort((a,b) => b.expected_wr_delta - a.expected_wr_delta).slice(0, 5);
+    }
+
+    async function fetchScouting(team) {
+      if (backendAvailable) {
+        const res = await fetch(`/api/scouting/${encodeURIComponent(team)}`);
+        if (res.ok) return await res.json();
+      }
+      return localScout(team);
+    }
+
+    async function fetchEvalAndRecs() {
+      if (backendAvailable) {
+        const res = await fetch("/api/draft/evaluate", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({...state, top_k: 5})
+        });
+        if (res.ok) return await res.json();
+      }
+      return { evaluation: localEvaluate(state), recommendations: localRecommend(state) };
+    }
+
+    async function renderScouting() {
+      const data = await fetchScouting(state.red_team);
+      const r = data.report;
+      document.getElementById("scoutGames").textContent = `${r.games_analyzed} GAMES`;
+      document.getElementById("kpiOverall").textContent = `${r.overall_win_rate_pct}%`;
+      document.getElementById("kpiFearless").innerHTML = `${r.game1_win_rate_pct ?? "-"}% &rarr; <span style="color:${r.fearless_dropoff_pct>=10?'var(--gold)':'var(--green)'}">${r.fearless_game2_plus_win_rate_pct ?? "-"}%</span>`;
+      document.getElementById("kpiClear").textContent = `${r.macro_profile.primary_clear_path} (${r.macro_profile.clear_path_share_pct}%)`;
+      const gd = r.macro_profile.avg_gd15;
+      document.getElementById("kpiObj").textContent = `${r.macro_profile.primary_objective} | ${gd>=0?"+":""}${gd}g`;
+
+      document.getElementById("topPicksList").innerHTML = r.top_picks.map(p =>
+        `<span class="badge">${p.champion} (${p.games}g, ${p.win_rate_pct}%)</span>`
+      ).join("");
+
+      document.getElementById("insightsList").innerHTML = data.how_to_win.map(i => `
+        <div class="insight ${i.category}">
+          <div class="cat">${i.category}</div>
+          <div class="head">${i.headline}</div>
+          <div class="ev">${i.evidence}</div>
+          <div class="act">&rarr; ${i.recommended_action}</div>
+        </div>
+      `).join("") || `<div style="font-size:12px;color:var(--muted)">No critical exploits flagged yet.</div>`;
+    }
+
+    async function renderDraft() {
+      const { evaluation, recommendations } = await fetchEvalAndRecs();
+      lastRecs = recommendations;
+      const nxt = nextAction(state);
+      const locked = getFearlessLocked(state);
+      const unavail = getUnavailable(state);
+
+      document.getElementById("seriesHeader").textContent = `Game ${state.current_game} of Bo${state.best_of}`;
+      document.getElementById("redTeamTitle").textContent = `RED SIDE: ${state.red_team}`;
+      document.getElementById("nextActionBadge").textContent = nxt
+        ? `NEXT: ${nxt.slot} (${nxt.side.toUpperCase()} ${nxt.phase})`
+        : "DRAFT COMPLETE (20/20)";
+
+      document.getElementById("blueWrLabel").textContent = `${state.blue_team}: ${evaluation.blue_win_rate_pct}%`;
+      document.getElementById("redWrLabel").textContent = `${state.red_team}: ${evaluation.red_win_rate_pct}%`;
+      document.getElementById("wrBlueBar").style.width = `${evaluation.blue_win_rate_pct}%`;
+      document.getElementById("wrRedBar").style.width = `${evaluation.red_win_rate_pct}%`;
+
+      const b = evaluation.breakdown;
+      document.getElementById("wrBreakdown").innerHTML = `
+        <span>Synergy: ${b.synergy_delta >= 0 ? "+" : ""}${b.synergy_delta}</span>
+        <span>Counter: ${b.counter_delta >= 0 ? "+" : ""}${b.counter_delta}</span>
+        <span>Comp Balance: ${b.comp_balance_delta >= 0 ? "+" : ""}${b.comp_balance_delta}</span>
+        <span>Comfort: ${b.opponent_comfort_delta >= 0 ? "+" : ""}${b.opponent_comfort_delta}</span>
+      `;
+
+      document.getElementById("blueBans").innerHTML = [0,1,2,3,4].map(i =>
+        `<span class="ban-pill">B${i+1}: ${state.blue_bans[i] || "—"}</span>`
+      ).join("");
+      document.getElementById("redBans").innerHTML = [0,1,2,3,4].map(i =>
+        `<span class="ban-pill">R${i+1}: ${state.red_bans[i] || "—"}</span>`
+      ).join("");
+
+      document.getElementById("bluePicks").innerHTML = [0,1,2,3,4].map(i => {
+        const isAct = nxt && nxt.side === "blue" && nxt.phase === "PICK" && i === state.blue_picks.length;
+        return `<div class="pick-slot ${isAct ? "active" : ""}"><span>B${i+1}</span><strong>${state.blue_picks[i] || (isAct ? "Picking..." : "Open")}</strong></div>`;
+      }).join("");
+      document.getElementById("redPicks").innerHTML = [0,1,2,3,4].map(i => {
+        const isAct = nxt && nxt.side === "red" && nxt.phase === "PICK" && i === state.red_picks.length;
+        return `<div class="pick-slot ${isAct ? "active" : ""}"><span>R${i+1}</span><strong>${state.red_picks[i] || (isAct ? "Picking..." : "Open")}</strong></div>`;
+      }).join("");
+
+      document.getElementById("lockedCount").textContent = `${locked.size} Locked`;
+      document.getElementById("fearlessStrip").innerHTML = locked.size
+        ? [...locked].sort().map(c => `<span class="locked-chip">${c}</span>`).join("")
+        : `<span style="font-size:12px;color:var(--muted)">Game ${state.current_game} — no champions locked yet.</span>`;
+
+      document.getElementById("recList").innerHTML = recommendations.map((rec, idx) => `
+        <div class="rec-item">
+          <div>
+            <div class="rec-name">#${idx+1} ${rec.champion} <span class="badge ${rec.action==='BAN'?'red':''}">${rec.action}</span></div>
+            <div class="rec-rat">${rec.rationale}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="badge green">${rec.expected_wr_delta >= 0 ? "+" : ""}${rec.expected_wr_delta}</span>
+            <button class="primary" onclick="applyChampion('${rec.champion}')">Apply</button>
+          </div>
+        </div>
+      `).join("") || `<div style="font-size:13px;color:var(--muted)">Draft complete. Click "Commit Game &rarr; Next Fearless Game" to lock these 10 picks into the Fearless pool.</div>`;
+
+      const grid = document.getElementById("champGrid");
+      grid.innerHTML = Object.entries(CHAMPIONS)
+        .filter(([name, p]) => (roleFilter === "ALL" || p.roles.includes(roleFilter)) && name.toLowerCase().includes(searchFilter))
+        .map(([name, p]) => {
+          const isLocked = locked.has(name);
+          const isUsed = unavail.has(name);
+          return `<button class="champ-btn ${isLocked ? "fearless-locked" : ""}" ${isUsed || !nxt ? "disabled" : ""} onclick="applyChampion('${name}')">
+            <span class="c-name">${name}</span>
+            <span class="c-meta">${p.roles.join("/")} &middot; ${isLocked ? "LOCKED" : p.damage}</span>
+          </button>`;
+        }).join("");
+    }
+
+    window.applyChampion = async function(champ) {
+      const nxt = nextAction(state);
+      if (!nxt) return;
+      if (getUnavailable(state).has(champ)) return;
+      if (nxt.phase === "BAN") (nxt.side === "blue" ? state.blue_bans : state.red_bans).push(champ);
+      else (nxt.side === "blue" ? state.blue_picks : state.red_picks).push(champ);
+      await renderDraft();
+    };
+
+    document.getElementById("autoStepBtn").addEventListener("click", () => {
+      if (lastRecs.length) window.applyChampion(lastRecs[0].champion);
+    });
+
+    document.getElementById("nextGameBtn").addEventListener("click", async () => {
+      if (state.current_game >= state.best_of) { alert("Series already at final game!"); return; }
+      const picked = [...state.blue_picks, ...state.red_picks];
+      if (picked.length === 0) { alert("Draft at least some picks before committing to the next Fearless game."); return; }
+      state.prior_games_picks[state.current_game] = picked;
+      state.current_game += 1;
+      state.blue_bans = []; state.red_bans = []; state.blue_picks = []; state.red_picks = [];
+      await renderDraft();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", async () => {
+      state.current_game = 1;
+      state.prior_games_picks = {};
+      state.blue_bans = []; state.red_bans = []; state.blue_picks = []; state.red_picks = [];
+      await renderDraft();
+    });
+
+    document.getElementById("opponentSelect").addEventListener("change", async (e) => {
+      state.red_team = e.target.value;
+      await renderScouting();
+      await renderDraft();
+    });
+
+    document.querySelectorAll(".role-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        roleFilter = btn.dataset.role;
+        renderDraft();
+      });
+    });
+
+    document.getElementById("champSearch").addEventListener("input", (e) => {
+      searchFilter = e.target.value.trim().toLowerCase();
+      renderDraft();
+    });
+
+    document.getElementById("gridFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const matches = parsed.matches || [];
+        if (!matches.length) { alert("No 'matches' array found in JSON."); return; }
+        if (backendAvailable) {
+          await fetch("/api/grid/upload", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ matches, replace: false })
+          });
+        } else {
+          LOCAL_MATCHES = LOCAL_MATCHES.concat(matches);
+        }
+        const teams = [...new Set(matches.map(m => m.team))];
+        const sel = document.getElementById("opponentSelect");
+        teams.forEach(t => {
+          if (![...sel.options].some(o => o.value === t)) {
+            const opt = document.createElement("option");
+            opt.value = t; opt.textContent = `Opponent: ${t}`;
+            sel.appendChild(opt);
+          }
+        });
+        state.red_team = teams[0];
+        sel.value = teams[0];
+        await renderScouting();
+        await renderDraft();
+      } catch (err) {
+        alert("Invalid GRID JSON: " + err.message);
+      }
+    });
+
+    (async function init() {
+      try {
+        const res = await fetch("/api/health");
+        if (res.ok) backendAvailable = true;
+      } catch (_) { backendAvailable = false; }
+      const badge = document.getElementById("modeBadge");
+      badge.textContent = backendAvailable ? "FASTAPI LIVE BACKEND" : "STANDALONE LIVE DEMO";
+      badge.className = backendAvailable ? "badge green" : "badge";
+      await renderScouting();
+      await renderDraft();
+    })();
+  </script>
+</body>
+</html>
