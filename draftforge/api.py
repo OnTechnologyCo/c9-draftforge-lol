@@ -19,7 +19,7 @@ DOCS_INDEX = Path(__file__).resolve().parent.parent / "docs" / "index.html"
 
 app = FastAPI(
     title="C9 DraftForge API",
-    version="0.3.0",
+    version="0.4.0",
     description="League of Legends Macro Scouting & Bo3/Bo5 Fearless Draft Intelligence Engine for Cloud9 x JetBrains Hackathon.",
 )
 

@@ -15,7 +15,12 @@ In modern **Bo3 / Bo5 Fearless Draft**, champions picked in earlier games are pe
 1. **Bo3/Bo5 Fearless Series State Machine (`draftforge/models.py`)**: Enforces the full 20-step tournament pick/ban order (`BB1..R5`) and automatically locks prior-game champions across Games 1–5.
 2. **Official GRID `.jsonl` / `.jsonl.zst` Streaming & Telemetry (`draftforge/grid_stream.py`, `draftforge/engine.py`)**: Streams official Cloud9 x GRID LoL series feeds (`lol/events_{seriesId}_grid.jsonl.zst`) via `STL_DATA_DIR` without bundling proprietary data, extracts Fearless locked champions, team picks/bans/wins/objectives, and `includesFullState` validity flags, detects **Game 1 vs Game 2+ Fearless win-rate drop-off**, and generates data-backed **"How to Win"** counter-strategy briefs.
 3. **Live Win-Rate Impact & Next-Action AI (`draftforge/api.py`)**: Evaluates real-time Blue vs Red win probability from patch baselines, champion synergies, direct counter edges, AD/AP/engage composition balance, and opponent comfort—ranking the Top-K next bans or picks with expected win-rate delta.
-4. **Interactive Coach Draft Room (`docs/index.html`)**: Dual-mode UI that runs against the live FastAPI backend locally (`uvicorn draftforge.api:app`) and works standalone on GitHub Pages for 1-click judge testing.
+4. **Interactive Coach Draft Room (`docs/index.html`)**: Dual-mode UI that runs against the live FastAPI backend locally (`uvicorn draftforge.api:app`) and works standalone on GitHub Pages for 1-click judge testing—including an in-browser **GRID `.jsonl` Stream Parser** with **Load Synthetic Bo5 Feed**, file upload (`.json` / `.jsonl`), and 1-click **Sync Locks → Draft** to auto-populate Fearless-locked champions into Game 3.
+
+### 1-Click Judge Demo (Live GitHub Pages)
+1. Open https://ontechnologyco.github.io/c9-draftforge-lol/
+2. In the **GRID `.jsonl` Stream Parser** card, click **Load Synthetic Bo5 Feed** to parse a 2-game Cloud9 vs Team Liquid GRID event stream (extracting picks, wins, and Dragon/Baron/Herald objectives).
+3. Click **Sync Locks → Draft** to auto-lock all Game 1–2 Fearless champions and jump directly into Game 3 draft recommendations.
 
 ## Quick Start
 
